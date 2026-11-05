@@ -32,6 +32,32 @@
 而本地 `cordis ^4.0.5`（4.0.5）不满足，硬升会让别人的 `npm install` 直接失败（ERESOLVE）。
 而 `^0.2.1-rc.2` 在 semver 上已覆盖 `0.2.2-rc.1`，编译期用到的 `defineTool` 签名两版一致 —— 升级只有心理收益，没有实际收益。
 
+#### 独立 profile 启动实测
+
+静态对比只能证明「签名没变」，证明不了「插件能在新版宿主里加载」。所以又用
+0.2.2-rc.1 安装包解出的运行时，配一个**隔离的 `DSH_HOME`** 起了独立 web profile
+（不碰桌面端正在用的 `desktop` profile，也不需要桌面端先更新），把 `npm pack`
+打出的 0.6.1 tgz 装进去：
+
+| 检查 | 结果 |
+|---|---|
+| `dsh --version` | `0.2.2-rc.1` |
+| `--dump-config` | bundle 层正确登记为 `# == dsh-n8n-lg` / `id: n8n-lg` |
+| 启动 | 无错误 |
+| `GET /api/dsh-n8n-lg/health` | 200，`aiBridge: true`，`sessionShape: { kind: "object", keys: ["items"], … }` |
+| `POST /node-edit`、`/node-add` | 空 profile 无会话时均返回 409 + 中文原因（明确降级，不崩） |
+
+`aiBridge: true` 是关键：说明 `ctx.inject(['sessionController'], cb)` 在 **cordis 4.1.0** 上正常工作、
+服务仍带 `prompt`；HUD 路由返回 200 说明 `ctx.inject(['webServer'], cb)` + `register` 也正常。
+两条 409 则证明 `sessionController.list()` 被**真实调用**过并返回了预期的 `{ items: [] }`。
+服务能起来本身还顺带验证了 `ctx.tools.register`（21 个工具）与 **Schemastery 3.19** 的配置解析没抛错。
+
+> 一个解包坑：宿主 `dsh-app-boot` 会扫描 `app.asar.unpacked/dsh/node_modules/@deepseek-ai/`
+> 下每个包并读 `package.json`，缺一份就启动失败（报 `ENOENT …libreoffice-kit-win32-x64/package.json`）。
+> 只解 JS、跳过整包会踩到；补上各包的清单文件即可，不必解几百 MB 的 program 目录。
+
+298 个测试全过，`tsc --noEmit` 通过。
+
 ## [0.6.0] - 2026-11-01
 
 ### 修复：收起浮窗后悬浮球会「跳到别的位置」

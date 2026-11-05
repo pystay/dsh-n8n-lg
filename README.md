@@ -64,6 +64,8 @@ dsh plugin --profile desktop add dsh-n8n-lg
 ### 宿主版本兼容性
 
 已在 **DSH 桌面端 `0.2.1-rc.2` / `0.2.1-rc.3` / `0.2.2-rc.1`** 上验证（三版的宿主 API 没有变化）。
+`0.2.2-rc.1` 另用隔离 profile 做了启动实测：插件正常加载、`/health` 的 `aiBridge` 为 `true`、
+「右键节点让 AI 改」的投递链路（含无会话时的降级）正常。
 
 用到的宿主接口：
 
