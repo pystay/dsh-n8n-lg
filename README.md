@@ -63,7 +63,7 @@ dsh plugin --profile desktop add dsh-n8n-lg
 
 ### 宿主版本兼容性
 
-已在 **DSH 桌面端 `0.2.1-rc.2` 和 `0.2.1-rc.3`** 上验证（两版的宿主 API 没有变化）。
+已在 **DSH 桌面端 `0.2.1-rc.2` / `0.2.1-rc.3` / `0.2.2-rc.1`** 上验证（三版的宿主 API 没有变化）。
 
 用到的宿主接口：
 
@@ -338,7 +338,7 @@ Webhook 收到 POST → Code 节点回显 → 返回 JSON。零凭据依赖，�
 17. **看执行细节要显式开 `includeData`**：`n8n_get_execution_status` / `n8n_list_executions`
     默认只返回概要。想看每个节点输出了什么，传 `includeData: true`
     （数据太大时再配 `ignoreDataSizeLimit`；含敏感数据时用 `redactExecutionData`）。
-18. **实测环境**：Windows + DSH 桌面端 **0.2.1-rc.2**（上一版 0.2.0-rc.2 也验证过）+ n8n 2.43.5。
+18. **实测环境**：Windows + DSH 桌面端 **0.2.2-rc.1**（此前在 0.2.1-rc.2 / rc.3 上也验证过）+ n8n 2.43.5。
     其他平台/版本我还没条件验证，欢迎反馈。
 
 ---

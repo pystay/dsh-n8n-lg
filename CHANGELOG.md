@@ -3,6 +3,35 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.1] - 2026-11-05
+
+### 适配 DSH 桌面端 0.2.2-rc.1
+
+在 0.2.2-rc.1 上做了完整验证：**代码不需要任何改动**。
+
+对比 0.2.1-rc.3 → 0.2.2-rc.1 的宿主 API，全部一致：
+
+| 接口 | rc.3 | rc.1 | 变化 |
+|---|---|---|---|
+| `defineTool(options)` | ✓ | ✓ | 签名、字段、逻辑完全一致 |
+| `sessionController.prompt(request, source)` | ✓ | ✓ | 无 |
+| `sessionController.list(signal)` | ✓ | ✓ | 无 |
+| content part `{ type: 'text', text }` | ✓ | ✓ | 无 |
+| 会话字段 `sessionId / agentAvailable / updatedAt / running / blank` | ✓ | ✓ | 无 |
+| `ctx.inject / provide / effect / on` | cordis 4.0.5 | cordis 4.1.0 | Context API 不变（minor 升级） |
+| `Schema` | schemastery 3.18.5 | 3.19.0 | 不变（minor 升级） |
+
+0.2.2-rc.1 的底层变化（不影响插件）：
+- cordis `4.0.5 → 4.1.0`（cosmokit `1.8.6 → 1.9.0`）
+- schemastery `3.18.5 → 3.19.0`
+- dsh-tools 内部重构：`lib/index.js` 从 162KB 拆分出 `lib/pipeline.js`（34KB），
+  peer deps 从 11 个精简到 7 个（移除 sandbox / ptc-runtime / working-directory）
+- 新增 `dsh-plugin-manager` 依赖（宿主内部，插件不直接使用）
+
+**没有升级 devDependency**：`dsh-tools@0.2.2-rc.1` 的 peer 要求 `cordis ~4.1.0`，
+而本地 `cordis ^4.0.5`（4.0.5）不满足，硬升会让别人的 `npm install` 直接失败（ERESOLVE）。
+而 `^0.2.1-rc.2` 在 semver 上已覆盖 `0.2.2-rc.1`，编译期用到的 `defineTool` 签名两版一致 —— 升级只有心理收益，没有实际收益。
+
 ## [0.6.0] - 2026-11-01
 
 ### 修复：收起浮窗后悬浮球会「跳到别的位置」
