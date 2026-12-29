@@ -2,12 +2,13 @@
  * 连接信息解析（纯函数，便于测试）。
  *
  * 密钥卫生：n8n 的 API Key 可以从**环境变量**读取，这样它可以完全不落配置文件、
- * 更不会被误提交到 Git。解析顺序（每一项都取「第一个非空值」）：
- *   baseUrl: config.baseUrl → env.N8N_BASE_URL → 沙箱端点（若启用沙箱）
- *   apiKey : config.apiKey  → env.N8N_API_KEY
+ * 更不会被误提交到 Git。地址与密钥**按来源成对解析**：
+ *  1. config.baseUrl → 只用 config.apiKey
+ *  2. env.N8N_BASE_URL → 只用 env.N8N_API_KEY
+ *  3. 沙箱端点（若启用）→ config.apiKey，其次 env.N8N_API_KEY
  *
- * 注意：地址与密钥**必须成对解析**，缺失任一项都视为「未配置」，
- * 绝不允许把 A 实例的密钥配上 B 实例的地址。
+ * 绝不允许把 A 来源的地址配上 B 来源的密钥（例如 config.baseUrl + env.N8N_API_KEY）；
+ * 地址来源缺少对应密钥时视为「未配置」，而不是跨来源回退。
  */
 export interface ResolvableConnection {
   baseUrl?: string
@@ -20,6 +21,36 @@ export interface ResolvedConnection {
   apiKey: string
 }
 
+interface ConnectionCandidate {
+  baseUrl?: string
+  apiKey?: string
+  source?: 'config' | 'env' | 'sandbox'
+}
+
+/** 先选定地址来源，再从**同一来源**取密钥。 */
+function resolveCandidate(
+  config: ResolvableConnection,
+  env: Record<string, string | undefined>
+): ConnectionCandidate {
+  const configBaseUrl = firstNonEmpty(config.baseUrl)
+  if (configBaseUrl) {
+    return { baseUrl: configBaseUrl, apiKey: firstNonEmpty(config.apiKey), source: 'config' }
+  }
+  const envBaseUrl = firstNonEmpty(env.N8N_BASE_URL)
+  if (envBaseUrl) {
+    return { baseUrl: envBaseUrl, apiKey: firstNonEmpty(env.N8N_API_KEY), source: 'env' }
+  }
+  if (config.sandbox?.enabled) {
+    return {
+      baseUrl: sandboxEndpoint(config),
+      // 走到这里说明没有显式地址；沙箱端点是插件自己生成的，用哪边的密钥都不会配错实例。
+      apiKey: firstNonEmpty(config.apiKey, env.N8N_API_KEY),
+      source: 'sandbox'
+    }
+  }
+  return {}
+}
+
 /**
  * 宽松解析：任一项缺失时返回 `undefined`（用于「是否已配置」判断与 HUD 状态展示）。
  */
@@ -27,10 +58,9 @@ export function tryResolveConnection(
   config: ResolvableConnection,
   env: Record<string, string | undefined> = process.env
 ): ResolvedConnection | undefined {
-  const baseUrl = firstNonEmpty(config.baseUrl, env.N8N_BASE_URL, sandboxEndpoint(config))
-  const apiKey = firstNonEmpty(config.apiKey, env.N8N_API_KEY)
-  if (!baseUrl || !apiKey) return undefined
-  return { baseUrl, apiKey }
+  const candidate = resolveCandidate(config, env)
+  if (!candidate.baseUrl || !candidate.apiKey) return undefined
+  return { baseUrl: candidate.baseUrl, apiKey: candidate.apiKey }
 }
 
 /**
@@ -41,15 +71,20 @@ export function resolveConnection(
   config: ResolvableConnection,
   env: Record<string, string | undefined> = process.env
 ): ResolvedConnection {
-  const baseUrl = firstNonEmpty(config.baseUrl, env.N8N_BASE_URL, sandboxEndpoint(config))
-  const apiKey = firstNonEmpty(config.apiKey, env.N8N_API_KEY)
-  if (!baseUrl) {
+  const candidate = resolveCandidate(config, env)
+  if (!candidate.baseUrl) {
     throw new Error('n8n baseUrl 未配置：请设置 config.baseUrl 或环境变量 N8N_BASE_URL')
   }
-  if (!apiKey) {
-    throw new Error('n8n apiKey 未配置：请设置 config.apiKey 或环境变量 N8N_API_KEY')
+  if (!candidate.apiKey) {
+    const hint =
+      candidate.source === 'config'
+        ? '请设置 config.apiKey'
+        : candidate.source === 'env'
+          ? '已使用环境变量 N8N_BASE_URL，请同时设置环境变量 N8N_API_KEY'
+          : '请设置 config.apiKey 或环境变量 N8N_API_KEY'
+    throw new Error(`n8n apiKey 未配置：${hint}（不会跨来源混用密钥）`)
   }
-  return { baseUrl, apiKey }
+  return { baseUrl: candidate.baseUrl, apiKey: candidate.apiKey }
 }
 
 /** 若启用沙箱且未显式给 baseUrl，则用沙箱端点。 */
