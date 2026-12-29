@@ -80,13 +80,15 @@ export class SnapshotStore {
 
   /**
    * 列出某工作流的快照（最旧 → 最新）。
-   * @param baseUrl 传入时只返回该实例的快照（不传则不过滤，兼容旧调用）。
+   * @param baseUrl 传入时只返回**明确属于该实例**的快照；不带 baseUrl 的旧快照
+   *   不会匹配任何实例（宁可看不到，也不能把 A 实例的工作流恢复到 B 上）。
+   *   不传 baseUrl 时不过滤，兼容旧调用。
    */
   list(workflowId: string, baseUrl?: string): WorkflowSnapshot[] {
     this.ensureLoaded()
     const list = this.byWorkflow.get(workflowId) ?? []
     if (!baseUrl) return [...list]
-    return list.filter((s) => !s.baseUrl || s.baseUrl === baseUrl)
+    return list.filter((s) => s.baseUrl === baseUrl)
   }
 
   /** 取最近一份；可指定 id。 */

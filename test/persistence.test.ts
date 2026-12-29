@@ -97,6 +97,17 @@ describe('SnapshotStore 落盘', () => {
     expect(store.list('w1')).toHaveLength(2)
   })
 
+  it('传了 baseUrl 时不匹配无标签旧快照（避免跨实例恢复）', () => {
+    const store = new SnapshotStore()
+    add(store, 'w1', 'legacy') // 旧版本留下的、没有 baseUrl 的快照
+    add(store, 'w1', 'from A', 'http://a.test')
+    expect(store.list('w1', 'http://a.test').map((s) => s.reason)).toEqual(['from A'])
+    expect(store.list('w1', 'http://b.test')).toEqual([])
+    expect(store.get('w1', undefined, 'http://b.test')).toBeUndefined()
+    // 不传 baseUrl 时仍能看到全部（兼容旧调用）
+    expect(store.list('w1')).toHaveLength(2)
+  })
+
   it('文件里混入脏数据时跳过坏条目，好条目照常加载', () => {
     const file = join(dir, 'snapshots.json')
     writeFileSync(
