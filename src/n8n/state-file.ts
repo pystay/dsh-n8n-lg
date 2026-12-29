@@ -30,7 +30,9 @@ export function writeJsonFile(path: string, value: unknown): boolean {
   try {
     mkdirSync(dirname(path), { recursive: true })
     const tmp = `${path}.tmp`
-    writeFileSync(tmp, JSON.stringify(value), 'utf8')
+    // 快照/会话里是工作流原文（节点参数可能含敏感信息），新建文件收紧为仅当前用户可读。
+    // POSIX 上生效；Windows 的 Node 只保留只读位，忽略 mode。
+    writeFileSync(tmp, JSON.stringify(value), { encoding: 'utf8', mode: 0o600 })
     renameSync(tmp, path)
     return true
   } catch {

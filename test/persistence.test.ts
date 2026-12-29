@@ -4,7 +4,7 @@
  * 这些用例都直接操作临时目录，不碰用户的 ~/.dsh。
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readJsonFile, writeJsonFile } from '../src/n8n/state-file'
@@ -45,6 +45,13 @@ describe('state-file：原子写 + 容错读', () => {
     const broken = join(dir, 'broken.json')
     writeFileSync(broken, '{"half": ', 'utf8')
     expect(readJsonFile(broken, 'fb')).toBe('fb')
+  })
+
+  it('落盘文件权限收紧为 0600（POSIX）', () => {
+    if (process.platform === 'win32') return
+    const file = join(dir, 'perm.json')
+    expect(writeJsonFile(file, { x: 1 })).toBe(true)
+    expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 })
 
