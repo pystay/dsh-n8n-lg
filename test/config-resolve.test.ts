@@ -63,6 +63,24 @@ describe('resolveConnection', () => {
       resolveConnection({ apiKey: 'cfgkey' }, { N8N_BASE_URL: 'http://env' })
     ).toThrow(/apiKey/)
   })
+
+  it('config/env 的 baseUrl 必须是合法 http(s) 地址，否则视为未配置或明确报错', () => {
+    expect(tryResolveConnection({ baseUrl: 'ftp://cfg', apiKey: 'k' }, {})).toBeUndefined()
+    expect(() => resolveConnection({ baseUrl: 'ftp://cfg', apiKey: 'k' }, {})).toThrow(/http/)
+
+    expect(
+      tryResolveConnection({}, { N8N_BASE_URL: 'not a url', N8N_API_KEY: 'k' })
+    ).toBeUndefined()
+    expect(() =>
+      resolveConnection({}, { N8N_BASE_URL: 'not a url', N8N_API_KEY: 'k' })
+    ).toThrow(/无效/)
+
+    // 合法地址去掉结尾斜杠
+    expect(resolveConnection({ baseUrl: 'https://n8n.test/', apiKey: 'k' }, {})).toEqual({
+      baseUrl: 'https://n8n.test',
+      apiKey: 'k'
+    })
+  })
 })
 
 describe('ConnectionManager：来源与成对解析', () => {

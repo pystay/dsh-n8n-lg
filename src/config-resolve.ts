@@ -25,6 +25,19 @@ interface ConnectionCandidate {
   baseUrl?: string
   apiKey?: string
   source?: 'config' | 'env' | 'sandbox'
+  /** 来源里给了地址但不是合法的 http(s) URL（用于给出明确错误）。 */
+  invalidBaseUrl?: string
+}
+
+/** 只接受 http/https 地址，并去掉结尾斜杠。 */
+function parseHttpBaseUrl(raw: string): string | undefined {
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined
+    return raw.replace(/\/+$/, '')
+  } catch {
+    return undefined
+  }
 }
 
 /** 先选定地址来源，再从**同一来源**取密钥。 */
@@ -32,17 +45,30 @@ function resolveCandidate(
   config: ResolvableConnection,
   env: Record<string, string | undefined>
 ): ConnectionCandidate {
-  const configBaseUrl = firstNonEmpty(config.baseUrl)
-  if (configBaseUrl) {
-    return { baseUrl: configBaseUrl, apiKey: firstNonEmpty(config.apiKey), source: 'config' }
+  const configBaseRaw = firstNonEmpty(config.baseUrl)
+  if (configBaseRaw) {
+    const baseUrl = parseHttpBaseUrl(configBaseRaw)
+    return {
+      baseUrl,
+      invalidBaseUrl: baseUrl ? undefined : configBaseRaw,
+      apiKey: firstNonEmpty(config.apiKey),
+      source: 'config'
+    }
   }
-  const envBaseUrl = firstNonEmpty(env.N8N_BASE_URL)
-  if (envBaseUrl) {
-    return { baseUrl: envBaseUrl, apiKey: firstNonEmpty(env.N8N_API_KEY), source: 'env' }
+  const envBaseRaw = firstNonEmpty(env.N8N_BASE_URL)
+  if (envBaseRaw) {
+    const baseUrl = parseHttpBaseUrl(envBaseRaw)
+    return {
+      baseUrl,
+      invalidBaseUrl: baseUrl ? undefined : envBaseRaw,
+      apiKey: firstNonEmpty(env.N8N_API_KEY),
+      source: 'env'
+    }
   }
   if (config.sandbox?.enabled) {
+    const endpoint = sandboxEndpoint(config)
     return {
-      baseUrl: sandboxEndpoint(config),
+      baseUrl: endpoint ? parseHttpBaseUrl(endpoint) : undefined,
       // 走到这里说明没有显式地址；沙箱端点是插件自己生成的，用哪边的密钥都不会配错实例。
       apiKey: firstNonEmpty(config.apiKey, env.N8N_API_KEY),
       source: 'sandbox'
@@ -72,6 +98,11 @@ export function resolveConnection(
   env: Record<string, string | undefined> = process.env
 ): ResolvedConnection {
   const candidate = resolveCandidate(config, env)
+  if (candidate.invalidBaseUrl !== undefined) {
+    throw new Error(
+      `n8n baseUrl 无效（必须是 http:// 或 https:// 开头的合法 URL）：${candidate.invalidBaseUrl}`
+    )
+  }
   if (!candidate.baseUrl) {
     throw new Error('n8n baseUrl 未配置：请设置 config.baseUrl 或环境变量 N8N_BASE_URL')
   }
