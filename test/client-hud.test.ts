@@ -551,6 +551,7 @@ describe('HUD 浮窗交互（真实 ui.js）', () => {
 
   it('触发时发送面板里的 JSON body（回归：此前总是空对象）', async () => {
     const calls = []
+    const triggerOptions = []
     const { dom } = mountHud({
       api: async (path, options) => {
         if (path === '/health') return { ok: true, configured: true, baseUrl: 'http://n8n.test', source: 'runtime' }
@@ -563,6 +564,7 @@ describe('HUD 浮窗交互（真实 ui.js）', () => {
         if (path === '/focus') return { ok: true, rev: 0, workflowId: null }
         if (path === '/trigger') {
           calls.push(options.body)
+          triggerOptions.push(options)
           return { ok: true, result: { result: { executionId: '42' } } }
         }
         return { ok: true }
@@ -579,6 +581,7 @@ describe('HUD 浮窗交互（真实 ui.js）', () => {
     await flush()
 
     expect(calls[0]).toMatchObject({ webhookPath: 'hello', method: 'POST', payload: { name: 'world' } })
+    expect(triggerOptions[0].timeoutMs).toBeGreaterThan(30000)
     const msg = dom.all().find((n) => n.className === 'dshn8n-msg')
     expect(msg.textContent).toContain('执行 #42')
   })
@@ -612,6 +615,31 @@ describe('HUD 浮窗交互（真实 ui.js）', () => {
     hud.destroy()
     // destroy 后 root 被移除；再次触发 interval 不应抛错
     expect(() => timers.intervals[0]()).not.toThrow()
+  })
+
+  it('工作流列表数据未变化时不重建 DOM（避免轮询重置按钮状态）', async () => {
+    let listCalls = 0
+    const { dom, timers } = mountHud({
+      api: async (path) => {
+        if (path === '/health') return { ok: true, configured: true, baseUrl: 'http://n8n.test', source: 'runtime' }
+        if (path === '/workflows') {
+          listCalls += 1
+          return { ok: true, data: [{ id: 'w', name: 'wf', active: true, webhooks: [] }] }
+        }
+        if (path.startsWith('/executions')) return { ok: true, data: [] }
+        if (path === '/focus') return { ok: true, rev: 0, workflowId: null }
+        return { ok: true }
+      }
+    })
+    await flush()
+    const first = dom.all().find((n) => n.tag === 'button' && n.textContent === '编辑')
+    expect(first).toBeTruthy()
+
+    timers.intervals[0]()
+    await flush()
+    const second = dom.all().find((n) => n.tag === 'button' && n.textContent === '编辑')
+    expect(listCalls).toBeGreaterThanOrEqual(2)
+    expect(second).toBe(first)
   })
 })
 

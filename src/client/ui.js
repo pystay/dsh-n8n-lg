@@ -264,6 +264,11 @@ function createHud() {
     msgTimer: null,
     focusRev: 0,
     configured: null,
+    /** 服务端配置的 n8n 请求超时（毫秒）；用于给同步触发留足时间。 */
+    serverTimeoutMs: 0,
+    /** 上次渲染的列表签名：数据没变就不重建 DOM。 */
+    wfSignature: '',
+    exSignature: '',
     /** 宿主实际连接的完整基址（来自 /health 或 /config），用于拼接编辑器链接。 */
     editorBaseUrl: null,
     /** 当前展示的搭建会话（时间线）。 */
@@ -1253,6 +1258,8 @@ function createHud() {
           NS.api('/trigger', {
             method: 'POST',
             body: { webhookPath: path, payload: payload, method: (wh && wh.method) || 'POST' },
+            // 同步 Webhook 可能要等整个工作流跑完：前端超时要比服务端 timeoutMs 宽裕
+            timeoutMs: Math.max(35000, (state.serverTimeoutMs || 0) + 5000),
           })
             .then(function (r) {
               setBusy(triggerBtn, false)
@@ -1343,12 +1350,15 @@ function createHud() {
     NS.api('/health')
       .then(function (h) {
         renderConn(h)
+        state.serverTimeoutMs = h && typeof h.timeoutMs === 'number' ? h.timeoutMs : 0
         state.configured = Boolean(h && h.ok === true && h.configured !== false)
         if (!state.configured) {
           setStatus('wait')
           flash('尚未连接 n8n：填好地址与 API Key 后点「保存」')
           wfList.textContent = ''
           exList.textContent = ''
+          state.wfSignature = ''
+          state.exSignature = ''
           return null
         }
         return Promise.all([NS.api('/workflows'), NS.api('/executions?limit=8')])
@@ -1359,15 +1369,26 @@ function createHud() {
         var ex = r[1]
         if (wf && wf.ok) {
           setStatus('ok')
-          renderWorkflows(wf.data)
-          autoReloadIfChanged(wf.data || [])
+          var wfData = wf.data || []
+          var wfSig = JSON.stringify(wfData)
+          // 每 5 秒轮询一次；数据没变时不重建列表，避免按钮状态被重置、界面闪烁
+          if (wfSig !== state.wfSignature) {
+            state.wfSignature = wfSig
+            renderWorkflows(wfData)
+          }
+          autoReloadIfChanged(wfData)
         } else {
           setStatus('err')
           flash((wf && wf.error) || 'n8n 连接失败')
         }
         if (ex && ex.ok) {
           exMsg.style.display = 'none'
-          renderExecutions(ex.data)
+          var exData = ex.data || []
+          var exSig = JSON.stringify(exData)
+          if (exSig !== state.exSignature) {
+            state.exSignature = exSig
+            renderExecutions(exData)
+          }
         } else {
           exMsg.textContent = '执行列表获取失败：' + ((ex && ex.error) || '未知错误')
           exMsg.style.display = 'block'

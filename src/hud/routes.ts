@@ -156,7 +156,9 @@ export function registerHudRoutes(webServer: WebServerLike, deps: HudDeps): () =
             // 宿主能否把消息投给 Agent（决定浮窗里「右键节点提需求」是否可用）
             aiBridge: aiBridgeReady(),
             // 排障：会话列表的结构（只有键名/数量，不含任何会话内容）
-            sessionShape: sessionShape() ?? null
+            sessionShape: sessionShape() ?? null,
+            // 前端的触发请求据此把超时留得比服务端略宽
+            timeoutMs: manager.config.timeoutMs
           })
         }
 
