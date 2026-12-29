@@ -271,6 +271,15 @@ function createHud() {
     editor: { open: false, workflowId: null, autoReload: true, lastStamp: '', embeddable: null },
   }
 
+  /** 挂在 document 上的监听清理函数；destroy 时统一解绑，避免重复挂载时残留闭包。 */
+  var documentCleanups = []
+  function onDocument(type, fn) {
+    document.addEventListener(type, fn)
+    documentCleanups.push(function () {
+      document.removeEventListener(type, fn)
+    })
+  }
+
   var statusDot = el('span', { class: 'dshn8n-dot wait' })
   var msgLine = el('div', { class: 'dshn8n-msg', style: 'display:none' })
   var exMsg = el('div', { class: 'dshn8n-exmsg' })
@@ -561,7 +570,7 @@ function createHud() {
     })
 
     // 移动/松开挂在 document 上：鼠标拖出元素范围也要继续跟手
-    document.addEventListener('mousemove', function (ev) {
+    function onDocMouseMove(ev) {
       if (!dragging) return
       var dx = ev.clientX - startX
       var dy = ev.clientY - startY
@@ -573,9 +582,9 @@ function createHud() {
         root.className = root.className.replace(/\s*dshn8n-dragging\b/g, '') + ' dshn8n-dragging'
       }
       setPos(startLeft + dx, startTop + dy)
-    })
+    }
 
-    document.addEventListener('mouseup', function () {
+    function onDocMouseUp() {
       if (!dragging) return
       dragging = false
       if (!moved) return
@@ -585,7 +594,10 @@ function createHud() {
       setTimeout(function () {
         suppressClick = false
       }, 0)
-    })
+    }
+
+    onDocument('mousemove', onDocMouseMove)
+    onDocument('mouseup', onDocMouseUp)
   }
 
   function setStatus(kind) {
@@ -769,8 +781,17 @@ function createHud() {
   // ---- 右键节点：写需求 → 交给 AI ----
 
   var nodeMenu = null
+  var menuCleanups = []
+
+  function clearMenuCleanups() {
+    menuCleanups.forEach(function (off) {
+      off()
+    })
+    menuCleanups = []
+  }
 
   function closeNodeMenu() {
+    clearMenuCleanups()
     if (nodeMenu && nodeMenu.parentNode) nodeMenu.parentNode.removeChild(nodeMenu)
     nodeMenu = null
   }
@@ -794,17 +815,22 @@ function createHud() {
     document.body.appendChild(menu)
     nodeMenu = menu
     // 点别处 / 按 Esc 关掉
+    var onDocClick = function () {
+      closeNodeMenu()
+    }
+    var onEscKey = function (ev) {
+      if (ev.key === 'Escape') closeNodeMenu()
+    }
     setTimeout(function () {
-      document.addEventListener('click', closeNodeMenu, { once: true })
-      document.addEventListener(
-        'keydown',
-        function onEsc(ev) {
-          if (ev.key === 'Escape') {
-            closeNodeMenu()
-            document.removeEventListener('keydown', onEsc)
-          }
-        }
-      )
+      if (!nodeMenu) return
+      document.addEventListener('click', onDocClick)
+      document.addEventListener('keydown', onEscKey)
+      menuCleanups.push(function () {
+        document.removeEventListener('click', onDocClick)
+      })
+      menuCleanups.push(function () {
+        document.removeEventListener('keydown', onEscKey)
+      })
     }, 0)
   }
 
@@ -1492,6 +1518,11 @@ function createHud() {
 
   return {
     destroy: function () {
+      closeNodeMenu()
+      documentCleanups.forEach(function (off) {
+        off()
+      })
+      documentCleanups = []
       if (state.timer) clearInterval(state.timer)
       if (state.frameTimer) clearTimeout(state.frameTimer)
       if (state.msgTimer) clearTimeout(state.msgTimer)

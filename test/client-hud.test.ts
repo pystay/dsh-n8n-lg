@@ -806,6 +806,21 @@ describe('只读画布（n8n 拒绝被 iframe 内嵌时的替代）', () => {
     expect(menu.className).not.toContain('dshn8n-light')
   })
 
+  it('关闭右键菜单会解绑它挂到 document 上的监听（不再累积）', async () => {
+    const { dom, timers } = mountHud({ api: canvasApi(twoNodes) })
+    await flush()
+    timers.intervals[0]()
+    await flush(30)
+
+    const svg = dom.all().find((n) => n.tag === 'svg')
+    svg.events.contextmenu({ preventDefault() {}, clientX: 10, clientY: 10 })
+    timers.flushTimeouts()
+    expect((dom.docEvents.keydown || []).length).toBe(1)
+    ;(dom.docEvents.click || []).forEach((fn) => fn())
+    expect(dom.docEvents.keydown || []).toHaveLength(0)
+    expect(dom.docEvents.click || []).toHaveLength(0)
+  })
+
   it('画布接口失败时给出可读错误，不静默留白', async () => {
     const { dom, timers } = mountHud({ api: canvasApi({ ok: false, error: 'n8n API 500' }) })
     await flush()
@@ -1149,6 +1164,17 @@ describe('拖动定位', () => {
     expect(root.style.bottom).toBe('')
     // 同时把记住的位置清掉，否则下次启动又回到被夹过的坐标
     expect(posCalls.at(-1)).toBe(null)
+  })
+
+  it('destroy 会解绑拖拽挂到 document 上的监听（避免重复挂载累积）', async () => {
+    const { dom, hud } = mountHud({})
+    await flush()
+    expect((dom.docEvents.mousemove || []).length).toBeGreaterThan(0)
+    expect((dom.docEvents.mouseup || []).length).toBeGreaterThan(0)
+
+    hud.destroy()
+    expect(dom.docEvents.mousemove || []).toHaveLength(0)
+    expect(dom.docEvents.mouseup || []).toHaveLength(0)
   })
 
   it('启动时按记住的位置摆放', async () => {
