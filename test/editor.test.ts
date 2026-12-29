@@ -339,6 +339,33 @@ describe('WorkflowEditor.restore（一步撤销）', () => {
     expect(restored.recreated).toBeUndefined()
     expect(writes.length).toBeGreaterThan(0)
   })
+
+  it('blockReason 在 restore 时也生效（暂停期间不写入，恢复后放行）', async () => {
+    const { provider, state, writes } = makeProvider({
+      id: 'wf-restore-block',
+      name: 'wf',
+      nodes: [node('n1', 'A')],
+      connections: {},
+      settings: {}
+    })
+    let reason: string | undefined = '搭建会话处于暂停状态'
+    const editor = new WorkflowEditor(provider, { blockReason: () => reason })
+    await editor.capture('wf-restore-block', '暂停前的快照')
+    state.nodes.push(node('n2', 'B'))
+    writes.length = 0
+
+    const blocked = await editor.restore('wf-restore-block')
+    expect(blocked.ok).toBe(false)
+    expect(blocked.blocked).toBe(true)
+    expect(blocked.error).toContain('暂停')
+    expect(writes).toHaveLength(0)
+    expect(state.nodes.map((n) => n.id)).toEqual(['n1', 'n2'])
+
+    reason = undefined
+    const restored = await editor.restore('wf-restore-block')
+    expect(restored.ok).toBe(true)
+    expect(state.nodes.map((n) => n.id)).toEqual(['n1'])
+  })
 })
 
 describe('WorkflowEditor.updateWorkflow', () => {

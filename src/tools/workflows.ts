@@ -7,8 +7,15 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { isWebhookPathAllowed } from '../n8n/guard.js'
 import { validateWorkflow } from '../n8n/editor.js'
+import { sessions } from '../n8n/session.js'
 import { asJson, jsonOutput } from './common.js'
 import type { ToolDeps } from './deps.js'
+
+/** 搭建会话暂停时拦下该工作流上的写操作（与 add_nodes / update_workflow 同一道闸门）。 */
+function pauseBlock(workflowId: string) {
+  const error = sessions.pausedReason(workflowId)
+  return error ? { ok: false as const, workflowId, blocked: true as const, error } : undefined
+}
 
 export function registerWorkflowTools({ ctx, manager, config, editor }: ToolDeps): void {
   // 列出工作流 —— 对应 GET /api/v1/workflows
@@ -196,6 +203,8 @@ export function registerWorkflowTools({ ctx, manager, config, editor }: ToolDeps
               '如果不确定，先用 n8n_snapshot_workflow 留一份快照。'
           )
         }
+        const blocked = pauseBlock(args.workflowId)
+        if (blocked) return asJson(blocked)
         await manager.client().deleteWorkflow(args.workflowId)
         return asJson({ deleted: true, workflowId: args.workflowId })
       }
@@ -215,6 +224,8 @@ export function registerWorkflowTools({ ctx, manager, config, editor }: ToolDeps
       },
       output: jsonOutput,
       async execute(args) {
+        const blocked = pauseBlock(args.workflowId)
+        if (blocked) return asJson(blocked)
         return asJson(await manager.client().activateWorkflow(args.workflowId))
       }
     })
@@ -230,6 +241,8 @@ export function registerWorkflowTools({ ctx, manager, config, editor }: ToolDeps
       },
       output: jsonOutput,
       async execute(args) {
+        const blocked = pauseBlock(args.workflowId)
+        if (blocked) return asJson(blocked)
         return asJson(await manager.client().deactivateWorkflow(args.workflowId))
       }
     })

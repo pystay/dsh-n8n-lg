@@ -81,6 +81,10 @@ export interface RestoreResult {
    * 所以 `workflowId` 可能与传入的不同。
    */
   recreated?: boolean
+  /** 是否被会话暂停等原因拦下（未发生任何写入）。 */
+  blocked?: boolean
+  /** n8n 侧拒绝写入或闸门拦截时的原因。 */
+  error?: string
 }
 
 /** 把任意值安全地当作节点数组。 */
@@ -553,6 +557,18 @@ export class WorkflowEditor {
     const nodes = asNodeArray(snapshot.nodes)
 
     return this.enqueue(workflowId, async () => {
+      const blocked = this.options.blockReason?.(workflowId)
+      if (blocked) {
+        return {
+          ok: false,
+          workflowId,
+          restoredFrom: snapshot.id,
+          nodeCount: 0,
+          blocked: true,
+          error: blocked
+        }
+      }
+
       if (!(await this.exists(workflowId))) {
         const created = await this.client.createWorkflow({
           name: snapshot.name,

@@ -565,6 +565,86 @@ describe('E2E：搭建会话（计划 → 进度 → 暂停生效）', () => {
     expect((store.get('w-pause')!.nodes as unknown[]).length).toBe(1)
   })
 
+  it('暂停期间工具启停 / 删除 / 回滚也被拦下，恢复后放行', async () => {
+    const { tools, exec } = collectTools(makeConfig())
+    seed('w-pause-gate', 'pause-gate-wf', [node('keep-1', 'Keep')])
+
+    const begun = (await tools.get('n8n_begin_build_session')!.execute(
+      { workflowId: 'w-pause-gate', goal: 'g', steps: [{ id: 's1', title: 'step' }] },
+      exec
+    )) as { sessionId: string }
+
+    // 只含 keep-1 的快照 → 再追加 extra-1，作为「当前状态」与回滚目标的差异
+    await tools.get('n8n_snapshot_workflow')!.execute({ workflowId: 'w-pause-gate' }, exec)
+    await tools.get('n8n_add_nodes')!.execute(
+      { workflowId: 'w-pause-gate', nodes: [node('extra-1', 'Extra')] },
+      exec
+    )
+    expect((store.get('w-pause-gate')!.nodes as unknown[]).length).toBe(2)
+
+    await tools.get('n8n_set_build_session_state')!.execute(
+      { sessionId: begun.sessionId, state: 'paused' },
+      exec
+    )
+
+    const act = (await tools.get('n8n_activate_workflow')!.execute(
+      { workflowId: 'w-pause-gate' },
+      exec
+    )) as { ok: boolean; blocked?: boolean; error?: string }
+    expect(act).toMatchObject({ ok: false, blocked: true })
+    expect(act.error).toContain('暂停')
+    expect(store.get('w-pause-gate')!.active).toBe(false)
+
+    const deact = (await tools.get('n8n_deactivate_workflow')!.execute(
+      { workflowId: 'w-pause-gate' },
+      exec
+    )) as { ok: boolean; blocked?: boolean }
+    expect(deact).toMatchObject({ ok: false, blocked: true })
+
+    const restored = (await tools.get('n8n_restore_workflow')!.execute(
+      { workflowId: 'w-pause-gate' },
+      exec
+    )) as { ok: boolean; blocked?: boolean; error?: string }
+    expect(restored).toMatchObject({ ok: false, blocked: true })
+    expect(restored.error).toContain('暂停')
+    expect((store.get('w-pause-gate')!.nodes as unknown[]).length).toBe(2)
+
+    const del = (await tools.get('n8n_delete_workflow')!.execute(
+      { workflowId: 'w-pause-gate', confirm: true },
+      exec
+    )) as { ok: boolean; blocked?: boolean }
+    expect(del).toMatchObject({ ok: false, blocked: true })
+    expect(store.get('w-pause-gate')).toBeTruthy()
+
+    await tools.get('n8n_set_build_session_state')!.execute(
+      { sessionId: begun.sessionId, state: 'running' },
+      exec
+    )
+    const act2 = (await tools.get('n8n_activate_workflow')!.execute(
+      { workflowId: 'w-pause-gate' },
+      exec
+    )) as { active: boolean }
+    expect(act2.active).toBe(true)
+    const deact2 = (await tools.get('n8n_deactivate_workflow')!.execute(
+      { workflowId: 'w-pause-gate' },
+      exec
+    )) as { active: boolean }
+    expect(deact2.active).toBe(false)
+    const restored2 = (await tools.get('n8n_restore_workflow')!.execute(
+      { workflowId: 'w-pause-gate' },
+      exec
+    )) as { ok: boolean; nodeCount: number }
+    expect(restored2.ok).toBe(true)
+    expect((store.get('w-pause-gate')!.nodes as unknown[]).length).toBe(1)
+
+    const del2 = (await tools.get('n8n_delete_workflow')!.execute(
+      { workflowId: 'w-pause-gate', confirm: true },
+      exec
+    )) as { deleted: boolean }
+    expect(del2.deleted).toBe(true)
+    expect(store.get('w-pause-gate')).toBeUndefined()
+  })
+
   it('取消会话会把未完成的步骤标为 skipped', async () => {
     const { tools, exec } = collectTools(makeConfig())
     seed('w-cancel', 'cancel-wf')
