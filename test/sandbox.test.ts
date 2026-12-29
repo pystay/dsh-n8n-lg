@@ -161,22 +161,42 @@ describe('DockerSandbox.start', () => {
 })
 
 describe('DockerSandbox.stop / logs', () => {
+  const MANAGED = { state: 'running', labels: { 'dsh-n8n-lg.managed': 'true' } }
+
   it('stop 执行 docker stop', async () => {
-    const { runner, calls } = dockerFake()
+    const { runner, calls } = dockerFake(MANAGED)
     await new DockerSandbox(CONFIG, runner).stop()
-    expect(calls[0]).toEqual(['docker', 'stop', 'dsh-n8n-lg'])
+    expect(calls.at(-1)).toEqual(['docker', 'stop', 'dsh-n8n-lg'])
   })
 
   it('logs 合并 stdout+stderr 并限制 tail 上限', async () => {
-    const { runner, calls } = dockerFake({ logsOut: 'line1\n' })
+    const { runner, calls } = dockerFake({ ...MANAGED, logsOut: 'line1\n' })
     const text = await new DockerSandbox(CONFIG, runner).logs(999999)
     expect(text).toBe('line1')
-    expect(calls[0]).toEqual(['docker', 'logs', '--tail', '2000', 'dsh-n8n-lg'])
+    expect(calls.at(-1)).toEqual(['docker', 'logs', '--tail', '2000', 'dsh-n8n-lg'])
   })
 
   it('logs 退出码非 0 时抛错（回归：此前错误被当成功）', async () => {
-    const { runner } = dockerFake({ logsCode: 1, logsOut: 'no such container' })
+    const { runner } = dockerFake({ ...MANAGED, logsCode: 1, logsOut: 'no such container' })
     await expect(new DockerSandbox(CONFIG, runner).logs(10)).rejects.toThrow(/docker logs 失败/)
+  })
+
+  it('stop 拒绝操作非本插件创建的同名容器（回归）', async () => {
+    const { runner, calls } = dockerFake({ state: 'running', labels: {} })
+    await expect(new DockerSandbox(CONFIG, runner).stop()).rejects.toThrow(/不是本插件创建的/)
+    expect(calls.some((c) => c[1] === 'stop')).toBe(false)
+  })
+
+  it('logs 拒绝读取非本插件创建的同名容器', async () => {
+    const { runner, calls } = dockerFake({ state: 'running', labels: {} })
+    await expect(new DockerSandbox(CONFIG, runner).logs(10)).rejects.toThrow(/不是本插件创建的/)
+    expect(calls.some((c) => c[1] === 'logs')).toBe(false)
+  })
+
+  it('容器不存在时 stop 给出可读错误，而不是直接执行 docker stop', async () => {
+    const { runner, calls } = dockerFake({ state: null })
+    await expect(new DockerSandbox(CONFIG, runner).stop()).rejects.toThrow(/不存在/)
+    expect(calls.some((c) => c[1] === 'stop')).toBe(false)
   })
 })
 
@@ -229,9 +249,15 @@ describe('DockerSandbox 健康探测（区分存活与就绪）', () => {
 
 describe('DockerSandbox.remove / waitUntilHealthy', () => {
   it('remove 执行 docker rm -f', async () => {
-    const { runner, calls } = dockerFake()
+    const { runner, calls } = dockerFake({ state: 'running', labels: { 'dsh-n8n-lg.managed': 'true' } })
     await new DockerSandbox(CONFIG, runner).remove()
-    expect(calls[0]).toEqual(['docker', 'rm', '-f', 'dsh-n8n-lg'])
+    expect(calls.at(-1)).toEqual(['docker', 'rm', '-f', 'dsh-n8n-lg'])
+  })
+
+  it('remove 拒绝删除非本插件创建的同名容器，且不执行 docker rm', async () => {
+    const { runner, calls } = dockerFake({ state: 'running', labels: {} })
+    await expect(new DockerSandbox(CONFIG, runner).remove()).rejects.toThrow(/不是本插件创建的/)
+    expect(calls.some((c) => c[1] === 'rm')).toBe(false)
   })
 
   it('waitUntilHealthy 在就绪时返回 true', async () => {

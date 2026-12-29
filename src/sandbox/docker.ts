@@ -155,6 +155,23 @@ export class DockerSandbox {
   }
 
   /**
+   * 确认目标容器存在且由本插件创建（带归属标签）。
+   * 停止 / 读日志 / 删除都可能作用到别人的同名容器，不能只靠名字就执行。
+   */
+  private async assertManaged(action: string, opts: RunOptions = {}): Promise<void> {
+    const current = await this.status(opts)
+    if (!current.exists) {
+      throw new Error(`无法${action}：容器 ${this.config.containerName} 不存在`)
+    }
+    if (current.managed !== true) {
+      throw new Error(
+        `容器 ${this.config.containerName} 已存在但不是本插件创建的（缺少 ${MANAGED_LABEL} 标签）；` +
+          `拒绝${action}，以免误操作你的其他容器`
+      )
+    }
+  }
+
+  /**
    * 容器是否存在 / 运行状态。
    * 与「不存在」区分开：daemon 不可达或权限不足会**抛错**，而不是假装容器不存在。
    */
@@ -205,12 +222,14 @@ export class DockerSandbox {
 
   /** 停止沙箱容器。 */
   async stop(opts: RunOptions = {}): Promise<void> {
+    await this.assertManaged('停止', opts)
     const res = await this.run([DOCKER, 'stop', this.config.containerName], { signal: opts.signal })
     if (res.code !== 0) throw new Error(`docker stop 失败：${res.stderr.trim() || res.code}`)
   }
 
   /** 拉取最新日志（默认末 100 行，最多 2000 行）。 */
   async logs(tail = 100, opts: RunOptions = {}): Promise<string> {
+    await this.assertManaged('读取日志', opts)
     const safeTail = Math.min(Math.max(Math.trunc(tail) || 100, 1), MAX_LOG_TAIL)
     const res = await this.run([DOCKER, 'logs', '--tail', String(safeTail), this.config.containerName], {
       signal: opts.signal
@@ -253,6 +272,7 @@ export class DockerSandbox {
 
   /** 删除容器（`docker rm -f`；数据卷保留，不丢数据）。 */
   async remove(opts: RunOptions = {}): Promise<void> {
+    await this.assertManaged('删除', opts)
     const res = await this.run([DOCKER, 'rm', '-f', this.config.containerName], { signal: opts.signal })
     if (res.code !== 0) throw new Error(`docker rm 失败：${res.stderr.trim() || res.code}`)
   }
