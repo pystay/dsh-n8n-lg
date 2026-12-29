@@ -265,8 +265,12 @@ export class SessionStore {
   private load(): void {
     this.loaded = true
     if (!this.filePath) return
-    const data = readJsonFile<SessionFile>(this.filePath, { sessions: [], active: {} })
-    for (const session of data.sessions ?? []) {
+    const raw = readJsonFile<unknown>(this.filePath, { sessions: [], active: {} })
+    // 文件可能是合法 JSON 但形状不对（null / 数组 / 字符串…），一律退化为空。
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+    const data = raw as Partial<SessionFile> & { active?: unknown }
+    const fileSessions = Array.isArray(data.sessions) ? data.sessions : []
+    for (const session of fileSessions) {
       if (!session || typeof session.id !== 'string' || !Array.isArray(session.steps)) continue
       // 进程重启后，上次还在跑的会话不会再有 Agent 推进 —— 标成中断，
       // 否则时间线会永远停在 running，用户以为还在搭。
@@ -277,8 +281,14 @@ export class SessionStore {
       }
       this.byId.set(session.id, session)
     }
-    for (const [workflowId, sessionId] of Object.entries(data.active ?? {})) {
-      if (this.byId.has(sessionId)) this.activeByWorkflow.set(workflowId, sessionId)
+    const active =
+      data.active && typeof data.active === 'object' && !Array.isArray(data.active)
+        ? (data.active as Record<string, unknown>)
+        : {}
+    for (const [workflowId, sessionId] of Object.entries(active)) {
+      if (typeof sessionId === 'string' && this.byId.has(sessionId)) {
+        this.activeByWorkflow.set(workflowId, sessionId)
+      }
     }
   }
 

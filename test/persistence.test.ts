@@ -119,6 +119,48 @@ describe('SnapshotStore 落盘', () => {
   })
 })
 
+describe('状态文件形状异常（合法 JSON 但结构不对）不崩溃', () => {
+  const shapes = [
+    ['null', 'null'],
+    ['数组', '[]'],
+    ['字符串', '"oops"'],
+    ['数字', '42']
+  ] as const
+
+  for (const [label, content] of shapes) {
+    it(`snapshots.json 为${label}时退化为空，不抛异常`, () => {
+      const file = join(dir, 'snapshots.json')
+      writeFileSync(file, content, 'utf8')
+      const store = new SnapshotStore()
+      expect(() => store.useFile(file)).not.toThrow()
+      expect(store.list('w1')).toEqual([])
+    })
+
+    it(`sessions.json 为${label}时退化为空，不抛异常`, () => {
+      const file = join(dir, 'sessions.json')
+      writeFileSync(file, content, 'utf8')
+      const store = new SessionStore()
+      expect(() => store.useFile(file)).not.toThrow()
+      expect(store.list()).toEqual([])
+      expect(store.activeFor('w1')).toBeUndefined()
+    })
+  }
+
+  it('sessions.json 字段形状不对时也退化为空（sessions 非数组、active 非对象/非字符串值）', () => {
+    const file = join(dir, 'sessions.json')
+    writeFileSync(file, JSON.stringify({ sessions: 'nope', active: ['bad'] }), 'utf8')
+    const store = new SessionStore()
+    expect(() => store.useFile(file)).not.toThrow()
+    expect(store.list()).toEqual([])
+
+    writeFileSync(file, JSON.stringify({ sessions: [], active: { w1: 42, w2: 'ghost' } }), 'utf8')
+    const store2 = new SessionStore()
+    expect(() => store2.useFile(file)).not.toThrow()
+    expect(store2.activeFor('w1')).toBeUndefined()
+    expect(store2.activeFor('w2')).toBeUndefined()
+  })
+})
+
 describe('SessionStore 落盘', () => {
   it('start 后写入，新 store 能读回活跃会话', () => {
     const file = join(dir, 'sessions.json')

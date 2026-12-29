@@ -111,8 +111,11 @@ export class SnapshotStore {
   private load(): void {
     this.loaded = true
     if (!this.filePath) return
-    const data = readJsonFile<SnapshotFile>(this.filePath, {})
-    for (const [workflowId, list] of Object.entries(data)) {
+    const raw = readJsonFile<unknown>(this.filePath, {})
+    // 文件可能是合法 JSON 但形状不对（null / 数组 / 字符串…）。
+    // 这类损坏同样要退化为空，不能让插件在启动加载时崩掉。
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+    for (const [workflowId, list] of Object.entries(raw as SnapshotFile)) {
       if (!Array.isArray(list)) continue
       const valid = list.filter(
         (s): s is WorkflowSnapshot =>
