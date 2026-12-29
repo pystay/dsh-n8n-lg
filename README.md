@@ -102,7 +102,7 @@ dsh plugin --profile desktop add dsh-n8n-lg
 | 字段 | 必填 | 默认 | 说明 |
 |---|---|---|---|
 | `baseUrl` | 否* | 沙箱端点 / `N8N_BASE_URL` | n8n 实例基址（*缺失时回退环境变量或沙箱端点） |
-| `apiKey` | 否* | `N8N_API_KEY` | n8n 公开 API Key（**建议用环境变量，不要写进配置文件**） |
+| `apiKey` | 否* | 同来源的密钥（地址也来自环境变量时才取 `N8N_API_KEY`） | n8n 公开 API Key（**建议用环境变量，不要写进配置文件**） |
 | `webhookAuthHeader` / `webhookAuthValue` | 否 | — | Webhook 节点开了 Header 认证时的头名/值 |
 | `allowedWebhookPaths` | 否 | `[]` | Webhook 路径白名单；留空=放行全部，生产建议显式配置（支持 `*`） |
 | `timeoutMs` | 否 | `30000` | 请求超时（毫秒） |
@@ -112,6 +112,8 @@ dsh plugin --profile desktop add dsh-n8n-lg
 
 > **关于密钥**：强烈建议把 API Key 放在环境变量 **`N8N_API_KEY`**（地址用 `N8N_BASE_URL`），
 > 这样密钥完全不落配置文件、也不会被误提交到 Git。本项目**不会**把任何密钥写进仓库。
+> 地址与密钥**按来源成对**解析：`config.baseUrl` 只配 `config.apiKey`，`N8N_BASE_URL` 只配 `N8N_API_KEY`，
+> 不会跨来源拼接（例如只写 `config.baseUrl` + 环境变量 `N8N_API_KEY` 会被视为未配置）。
 
 ### 沙箱配置（可选，`sandbox.enabled: true`）
 

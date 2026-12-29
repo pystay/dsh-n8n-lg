@@ -35,7 +35,7 @@ export interface SandboxOptions {
 export interface Config {
   /** n8n 实例基址（可留空：改用环境变量 N8N_BASE_URL、沙箱端点，或在玻璃浮窗里填写）。 */
   baseUrl?: string
-  /** n8n 公开 API Key（敏感）。建议改用环境变量 N8N_API_KEY，避免写入配置文件。 */
+  /** n8n 公开 API Key（敏感）。建议改用环境变量 N8N_API_KEY（地址也请用 N8N_BASE_URL，二者按来源成对），避免写入配置文件。 */
   apiKey?: string
   /** 可选：Webhook Header 认证的请求头名。 */
   webhookAuthHeader?: string
