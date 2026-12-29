@@ -23,6 +23,12 @@ describe('isSafeWebhookPath（点段 / 分隔符 / 查询串一律拒绝）', ()
     expect(isSafeWebhookPath('./x')).toBe(false)
   })
 
+  it('拒绝三层及以上编码的点段（回归：此前只解两层）', () => {
+    expect(isSafeWebhookPath('deploy/%25252e%25252e/other')).toBe(false)
+    expect(isSafeWebhookPath('%25252e%25252e')).toBe(false)
+    expect(isSafeWebhookPath('deploy/%2525252e%2525252e/other')).toBe(false)
+  })
+
   it('拒绝查询串 / 片段 / 反斜杠 / 协议', () => {
     expect(isSafeWebhookPath('deploy?x=1')).toBe(false)
     expect(isSafeWebhookPath('deploy#frag')).toBe(false)
@@ -51,6 +57,10 @@ describe('isWebhookPathAllowed', () => {
 
   it('点段无法绕过通配白名单（回归：此前 deploy/../other 会命中 deploy/*）', () => {
     expect(isWebhookPathAllowed('deploy/../other', ['deploy/*'])).toBe(false)
+  })
+
+  it('多层编码的点段也无法命中通配白名单', () => {
+    expect(isWebhookPathAllowed('deploy/%25252e%25252e/other', ['deploy/*'])).toBe(false)
   })
 
   it('精确匹配', () => {

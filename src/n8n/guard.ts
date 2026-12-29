@@ -37,10 +37,13 @@ export function isSafeWebhookPath(path: string): boolean {
   return true
 }
 
-/** 单个路径段：不允许 `.` / `..`（含二次编码形式），也不允许段内出现分隔符。 */
+/** 多层编码最多解这么多层；解完仍不稳定就保守拒绝，避免绕过点段检查。 */
+const MAX_DECODE_DEPTH = 5
+
+/** 单个路径段：不允许 `.` / `..`（含多层编码形式），也不允许段内出现分隔符。 */
 function isSafeSegment(segment: string): boolean {
   let decoded = segment
-  for (let depth = 0; depth < 2; depth += 1) {
+  for (let depth = 0; depth < MAX_DECODE_DEPTH; depth += 1) {
     if (decoded === '.' || decoded === '..') return false
     if (decoded.includes('/') || decoded.includes('\\')) return false
     let next: string
@@ -53,7 +56,8 @@ function isSafeSegment(segment: string): boolean {
     if (next === decoded) return true
     decoded = next
   }
-  return decoded !== '.' && decoded !== '..'
+  // 解到上限仍未稳定（多层编码的点段/分隔符等）→ 保守拒绝
+  return false
 }
 
 /**
