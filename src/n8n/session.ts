@@ -204,7 +204,8 @@ export class SessionStore {
         .map((i) => i.message)
         .slice(0, 5)
     }
-    if (result.error || (result.verified === false && (result.issues?.length ?? 0) > 0)) {
+    // verified === false 本身就表示这一步没有通过读回验证，不论有没有附带 issues。
+    if (result.error || result.verified === false) {
       step.status = 'failed'
       step.finishedAt = now()
     } else {

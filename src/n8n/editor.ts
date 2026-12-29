@@ -457,7 +457,9 @@ export class WorkflowEditor {
       }
 
       const verified = await this.verify(workflowId, fresh)
-      if (stepId) this.steps(workflowId).add(stepId)
+      // 只有读回验证通过才算这一步已应用；验证失败时不记 stepId，
+      // 否则重试会走进「已应用」早退分支，返回假成功。
+      if (stepId && verified) this.steps(workflowId).add(stepId)
 
       return {
         ok: verified,

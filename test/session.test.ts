@@ -59,6 +59,13 @@ describe('SessionStore', () => {
     expect(s.steps[2]?.status).toBe('failed')
   })
 
+  it('verified=false 即使没有 issues 也判定为 failed（不再误标 done）', () => {
+    const store = makeStore()
+    const s = store.start({ workflowId: 'w1', goal: 'g', steps: PLAN })
+    store.recordResult(s.id, 'add-webhook', { added: 1, verified: false })
+    expect(s.steps[0]?.status).toBe('failed')
+  })
+
   it('暂停时给出拦下写入的理由；恢复后不再拦', () => {
     const store = makeStore()
     const s = store.start({ workflowId: 'w1', goal: 'g', steps: PLAN })

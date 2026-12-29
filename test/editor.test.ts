@@ -265,6 +265,53 @@ describe('WorkflowEditor.addNodes', () => {
     expect(writes).toHaveLength(0)
     expect(editor.listSnapshots('wf-noop')).toHaveLength(0)
   })
+
+  it('读回验证失败时不记 stepId，修正后重试仍会真正写入（回归）', async () => {
+    const state: StoredWorkflow = {
+      id: 'wf-verify-retry',
+      name: 'wf',
+      nodes: [],
+      connections: {},
+      settings: {}
+    }
+    let updates = 0
+    const client = {
+      async getWorkflow() {
+        return JSON.parse(JSON.stringify(state)) as StoredWorkflow
+      },
+      async updateWorkflow(_id: string, body: Record<string, unknown>) {
+        updates += 1
+        // 第一次写入模拟「n8n 接受了请求但读回看不到新节点」→ verify 失败
+        if (updates > 1) {
+          state.name = body.name as string
+          state.nodes = body.nodes as Array<Record<string, unknown>>
+          state.connections = body.connections as Record<string, unknown>
+          state.settings = (body.settings ?? {}) as Record<string, unknown>
+        }
+        return { ...state }
+      }
+    } as unknown as N8nClient
+    const editor = new WorkflowEditor({ client: () => client })
+
+    const first = await editor.addNodes({
+      workflowId: 'wf-verify-retry',
+      nodes: [node('n1', 'A')],
+      stepId: 's1'
+    })
+    expect(first.ok).toBe(false)
+    expect(first.verified).toBe(false)
+    expect(updates).toBe(1)
+
+    const second = await editor.addNodes({
+      workflowId: 'wf-verify-retry',
+      nodes: [node('n1', 'A')],
+      stepId: 's1'
+    })
+    expect(updates).toBe(2)
+    expect(second.added).toBe(1)
+    expect(second.ok).toBe(true)
+    expect(second.verified).toBe(true)
+  })
 })
 
 describe('WorkflowEditor.restore（一步撤销）', () => {
