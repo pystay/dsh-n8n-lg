@@ -110,6 +110,37 @@ describe('SessionStore', () => {
     expect(store.activeFor('w1')?.id).toBe(second.id)
   })
 
+  it('新会话取消旧会话时，旧会话未完成步骤一并标为 skipped', () => {
+    const store = makeStore()
+    const first = store.start({ workflowId: 'w1', goal: '第一次', steps: PLAN })
+    store.beginStep(first.id, 'add-webhook')
+    store.start({ workflowId: 'w1', goal: '第二次', steps: PLAN })
+    expect(first.status).toBe('cancelled')
+    expect(first.steps.every((s) => s.status === 'skipped')).toBe(true)
+    expect(first.steps[0]?.finishedAt).toBeTruthy()
+  })
+
+  it('结束后的会话不能重新打开（非法状态迁移报错）', () => {
+    const store = makeStore()
+    const s = store.start({ workflowId: 'w1', goal: 'g', steps: PLAN })
+    store.setStatus(s.id, 'completed')
+    expect(() => store.setStatus(s.id, 'running')).toThrow(/不能切换/)
+    expect(() => store.setStatus(s.id, 'paused')).toThrow(/不能切换/)
+    expect(store.activeFor('w1')).toBeUndefined()
+  })
+
+  it('取消后的会话也不能恢复；恢复暂停会话后仍是活跃会话', () => {
+    const store = makeStore()
+    const s = store.start({ workflowId: 'w1', goal: 'g', steps: PLAN })
+    store.setStatus(s.id, 'paused')
+    store.setStatus(s.id, 'running')
+    expect(store.activeFor('w1')?.id).toBe(s.id)
+    expect(s.finishedAt).toBeUndefined()
+    store.setStatus(s.id, 'cancelled')
+    expect(() => store.setStatus(s.id, 'running')).toThrow(/不能切换/)
+    expect(store.activeFor('w1')).toBeUndefined()
+  })
+
   it('每个工作流只保留最近 N 条会话', () => {
     const store = new SessionStore(2)
     const a = store.start({ workflowId: 'w1', goal: 'a', steps: PLAN })

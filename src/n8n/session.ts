@@ -18,6 +18,16 @@ import { readJsonFile, writeJsonFile } from './state-file.js'
 
 export type SessionStatus = 'planning' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
 
+/** 允许的状态迁移：completed / failed / cancelled 为终态，不能重新打开。 */
+const ALLOWED_TRANSITIONS: Record<SessionStatus, readonly SessionStatus[]> = {
+  planning: ['running', 'paused', 'completed', 'failed', 'cancelled'],
+  running: ['paused', 'completed', 'failed', 'cancelled'],
+  paused: ['running', 'completed', 'failed', 'cancelled'],
+  completed: [],
+  failed: [],
+  cancelled: []
+}
+
 export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
 
 /** 会话里的一个步骤（对应 Agent 的一次 `n8n_add_nodes` 等动作）。 */
@@ -118,6 +128,8 @@ export class SessionStore {
         old.updatedAt = now()
         old.finishedAt = now()
         old.note = '被新的搭建会话取代'
+        // 旧会话的未完成步骤也要收尾，不能永远停在 pending / running
+        this.skipPending(previous, old.note)
       }
     }
 
@@ -165,6 +177,15 @@ export class SessionStore {
     this.ensureLoaded()
     const session = this.byId.get(sessionId)
     if (!session) throw new Error(`找不到搭建会话：${sessionId}`)
+    if (
+      session.status !== status &&
+      !(ALLOWED_TRANSITIONS[session.status] ?? []).includes(status)
+    ) {
+      throw new Error(
+        `搭建会话 ${sessionId} 当前状态为 ${session.status}，不能切换到 ${status}` +
+          '（completed / failed / cancelled 为终态，不能重新打开）'
+      )
+    }
     session.status = status
     session.updatedAt = now()
     if (note !== undefined) session.note = note
@@ -173,6 +194,10 @@ export class SessionStore {
       if (this.activeByWorkflow.get(session.workflowId) === sessionId) {
         this.activeByWorkflow.delete(session.workflowId)
       }
+    } else {
+      delete session.finishedAt
+      // running / paused / planning 的会话都应能被 activeFor(workflowId) 找回
+      this.activeByWorkflow.set(session.workflowId, sessionId)
     }
     this.persist()
     return session
