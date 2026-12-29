@@ -478,6 +478,19 @@ export class WorkflowEditor {
     patch: { name?: string; nodes?: unknown; connections?: unknown; settings?: unknown },
     options: { publishIfActive?: boolean; reason?: string } = {}
   ): Promise<UpdateResult> {
+    // 显式传了 nodes 却不是数组（AI 偶尔会把对象/字符串塞进来）时，
+    // 不能像缺省那样回落到当前节点，也不能当成空数组 —— 那样会直接把工作流清空。
+    if (patch.nodes !== undefined && !Array.isArray(patch.nodes)) {
+      return {
+        ok: false,
+        workflowId,
+        nodeCount: 0,
+        issues: [{ node: '(workflow)', level: 'error', message: 'nodes 必须是数组' }],
+        verified: false,
+        error: 'nodes 必须是数组：已拒绝这次更新，工作流未改动'
+      }
+    }
+
     return this.enqueue(workflowId, async () => {
       const blocked = this.options.blockReason?.(workflowId)
       if (blocked) {

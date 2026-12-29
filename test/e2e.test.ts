@@ -492,6 +492,19 @@ describe('E2E：可视化搭建（n8n_add_nodes / open_editor / validate / 回�
     expect(stored.connections).toBeDefined()
     expect(stored.settings).toBeDefined()
   })
+
+  it('n8n_update_workflow 收到非数组 nodes 时拒绝，不覆盖已有节点', async () => {
+    const { tools, exec } = collectTools(makeConfig())
+    seed('w-bad-nodes', 'bad-nodes', [node('n1', 'A')])
+    const out = (await tools.get('n8n_update_workflow')!.execute(
+      { workflowId: 'w-bad-nodes', workflow: { nodes: { id: 'n2' } } },
+      exec
+    )) as { ok: boolean; verified: boolean; error?: string }
+    expect(out.ok).toBe(false)
+    expect(out.verified).toBe(false)
+    expect(out.error).toContain('nodes 必须是数组')
+    expect((store.get('w-bad-nodes')!.nodes as unknown[]).length).toBe(1)
+  })
 })
 
 describe('E2E：搭建会话（计划 → 进度 → 暂停生效）', () => {

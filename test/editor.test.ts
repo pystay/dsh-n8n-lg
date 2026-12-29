@@ -397,4 +397,22 @@ describe('WorkflowEditor.updateWorkflow', () => {
     await editor.updateWorkflow('wf-draft', { name: 'y' })
     expect(update).toHaveBeenCalledWith('wf-draft', expect.anything(), { publishIfActive: false })
   })
+
+  it('nodes 不是数组时拒绝更新，不会清空工作流（回归）', async () => {
+    const { provider, state, writes } = makeProvider({
+      id: 'wf-bad-nodes',
+      name: 'wf',
+      nodes: [node('n1', 'A')],
+      connections: {},
+      settings: {}
+    })
+    const editor = new WorkflowEditor(provider)
+    const result = await editor.updateWorkflow('wf-bad-nodes', { nodes: { id: 'n2' } })
+    expect(result.ok).toBe(false)
+    expect(result.verified).toBe(false)
+    expect(result.error).toContain('nodes 必须是数组')
+    expect(result.issues.some((i) => i.level === 'error' && i.message.includes('nodes 必须是数组'))).toBe(true)
+    expect(writes).toHaveLength(0)
+    expect(state.nodes.map((n) => n.id)).toEqual(['n1'])
+  })
 })
