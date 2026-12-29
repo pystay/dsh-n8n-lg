@@ -680,6 +680,29 @@ describe('E2E：搭建会话（计划 → 进度 → 暂停生效）', () => {
     expect(out.session.steps.every((s) => s.status === 'skipped')).toBe(true)
   })
 
+  it('add_nodes 抛错时时间线步骤记为 failed，不会卡在 running', async () => {
+    const { tools, exec } = collectTools(makeConfig())
+    seed('w-err-step', 'err-step', [])
+    await tools.get('n8n_begin_build_session')!.execute(
+      { workflowId: 'w-err-step', goal: 'g', steps: [{ id: 's1', title: 'step' }] },
+      exec
+    )
+
+    await expect(
+      tools.get('n8n_add_nodes')!.execute(
+        { workflowId: 'w-err-step', nodes: [], stepId: 's1' },
+        exec
+      )
+    ).rejects.toThrow(/nodes 必须是非空数组/)
+
+    const got = (await tools.get('n8n_get_build_session')!.execute(
+      { workflowId: 'w-err-step' },
+      exec
+    )) as { session: { steps: Array<{ id: string; status: string; error?: string }> } }
+    expect(got.session.steps[0]).toMatchObject({ id: 's1', status: 'failed' })
+    expect(got.session.steps[0]?.error).toContain('nodes 必须是非空数组')
+  })
+
   it('查不到会话时返回可读提示而不是抛错', async () => {
     const { tools, exec } = collectTools(makeConfig())
     const out = (await tools.get('n8n_get_build_session')!.execute(

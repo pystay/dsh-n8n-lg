@@ -67,15 +67,24 @@ export function registerBuildTools({ ctx, manager, editor }: ToolDeps): void {
           const session = sessions.activeFor(args.workflowId)
           if (session) sessions.beginStep(session.id, args.stepId)
         }
-        const result = await editor.addNodes({
-          workflowId: args.workflowId,
-          nodes: args.nodes,
-          connections: args.connections,
-          stepId: args.stepId,
-          knownTypes
-        })
-        recordStep(args.workflowId, args.stepId, result)
-        return asJson(result)
+        try {
+          const result = await editor.addNodes({
+            workflowId: args.workflowId,
+            nodes: args.nodes,
+            connections: args.connections,
+            stepId: args.stepId,
+            knownTypes
+          })
+          recordStep(args.workflowId, args.stepId, result)
+          return asJson(result)
+        } catch (err) {
+          // 抛错（例如 nodes 为空、连接未配置）时也要给时间线一个结论，
+          // 否则该步骤会永远停在 running，用户以为还在搭建。
+          recordStep(args.workflowId, args.stepId, {
+            error: err instanceof Error ? err.message : String(err)
+          })
+          throw err
+        }
       }
     })
   )
