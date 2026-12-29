@@ -7,7 +7,7 @@
  * 连接信息**不再随请求发送**：浮窗保存后 POST /config 交给宿主，
  * 由宿主的 ConnectionManager 统一持有——这样 AI 工具与浮窗永远指向同一个实例，
  * 也不会出现「新地址 + 旧密钥」的错误组合。
- * localStorage 仅用于回填表单。
+ * localStorage 仅用于回填非敏感的 baseUrl；API Key 绝不写入浏览器存储。
  */
 ;(function () {
   'use strict'
@@ -76,15 +76,27 @@
       cfg = null
     }
     cfg = cfg && typeof cfg === 'object' ? cfg : {}
+    var baseUrl = typeof cfg.baseUrl === 'string' && cfg.baseUrl ? cfg.baseUrl : DEFAULT_BASE_URL
+    // 旧版本会把 apiKey 一起写进 localStorage；读到就顺手清掉（迁移），之后只保留 baseUrl。
+    if (Object.prototype.hasOwnProperty.call(cfg, 'apiKey')) {
+      try {
+        if (globalThis.localStorage) {
+          globalThis.localStorage.setItem(LS_KEY, JSON.stringify({ baseUrl: baseUrl }))
+        }
+      } catch (e) {
+        /* 清理失败不影响本次使用 */
+      }
+    }
     return {
-      baseUrl: typeof cfg.baseUrl === 'string' && cfg.baseUrl ? cfg.baseUrl : DEFAULT_BASE_URL,
-      apiKey: typeof cfg.apiKey === 'string' ? cfg.apiKey : '',
+      baseUrl: baseUrl,
+      apiKey: '',
     }
   }
 
   function saveConfig(cfg) {
     try {
-      globalThis.localStorage.setItem(LS_KEY, JSON.stringify(cfg))
+      // 只保存非敏感的 baseUrl。apiKey 交给宿主连接管理器持有，不落浏览器存储。
+      globalThis.localStorage.setItem(LS_KEY, JSON.stringify({ baseUrl: cfg.baseUrl }))
       return true
     } catch (e) {
       return false

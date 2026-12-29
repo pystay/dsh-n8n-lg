@@ -692,6 +692,29 @@ describe('HUD 数据层（真实 store.js）', () => {
     const { NS } = mountStore(async () => ({ ok: true, status: 200, text: async () => '{}' }))
     expect(NS.loadConfig()).toEqual({ baseUrl: 'http://127.0.0.1:5678', apiKey: '' })
   })
+
+  it('saveConfig 不把 apiKey 写进 localStorage（只保存 baseUrl）', () => {
+    const stored = new Map()
+    const { NS } = mountStore(async () => ({ ok: true, status: 200, text: async () => '{}' }), stored)
+    expect(NS.saveConfig({ baseUrl: 'http://n8n.test', apiKey: 'top-secret-key' })).toBe(true)
+    const raw = stored.get('dsh-n8n-lg:hud-config')
+    expect(raw).not.toContain('top-secret-key')
+    expect(JSON.parse(raw)).toEqual({ baseUrl: 'http://n8n.test' })
+    expect(NS.loadConfig()).toEqual({ baseUrl: 'http://n8n.test', apiKey: '' })
+  })
+
+  it('loadConfig 会清理旧版本遗留的明文 apiKey（迁移）', () => {
+    const stored = new Map()
+    stored.set(
+      'dsh-n8n-lg:hud-config',
+      JSON.stringify({ baseUrl: 'http://old.test', apiKey: 'legacy-secret' })
+    )
+    const { NS } = mountStore(async () => ({ ok: true, status: 200, text: async () => '{}' }), stored)
+    expect(NS.loadConfig()).toEqual({ baseUrl: 'http://old.test', apiKey: '' })
+    const raw = stored.get('dsh-n8n-lg:hud-config')
+    expect(raw).not.toContain('legacy-secret')
+    expect(JSON.parse(raw)).toEqual({ baseUrl: 'http://old.test' })
+  })
 })
 
 describe('只读画布（n8n 拒绝被 iframe 内嵌时的替代）', () => {
