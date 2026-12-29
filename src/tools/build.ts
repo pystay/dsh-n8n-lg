@@ -5,7 +5,7 @@
  * 校验在写入前完成，结果会记进搭建会话的时间线。
  */
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { setHudFocus } from '../hud/routes.js'
+import { isHudMounted, setHudFocus } from '../hud/routes.js'
 import { validateWorkflow } from '../n8n/editor.js'
 import { sessions } from '../n8n/session.js'
 import { asJson, jsonOutput } from './common.js'
@@ -112,13 +112,18 @@ export function registerBuildTools({ ctx, manager, editor }: ToolDeps): void {
           : args.workflowId
             ? `${base}/workflow/${encodeURIComponent(args.workflowId)}`
             : `${base}/home/workflows`
+        const hudMounted = isHudMounted()
+        const hint = !editorUrl
+          ? '尚未配置 n8n 连接，无法生成编辑器链接；请在玻璃浮窗里填写地址与 API Key'
+          : hudMounted
+            ? '已在 DSH 玻璃浮窗中打开内嵌编辑器（浮窗会随每次保存自动刷新）'
+            : '当前宿主未挂载玻璃浮窗（例如纯 headless profile）：已记录焦点并生成编辑器链接，在带 HUD 的 Web/桌面端可查看'
         return asJson({
           ok: true,
           rev: focus.rev,
           editorUrl,
-          hint: editorUrl
-            ? '已在 DSH 玻璃浮窗中打开内嵌编辑器（浮窗会随每次保存自动刷新）'
-            : '尚未配置 n8n 连接，无法生成编辑器链接；请在玻璃浮窗里填写地址与 API Key'
+          hudMounted,
+          hint
         })
       }
     })

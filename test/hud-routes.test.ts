@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConnectionManager } from '../src/connection'
 import { markAiBridge } from '../src/hud/bridge'
-import { registerHudRoutes, HUD_ROUTE_PREFIX, type WebServerLike } from '../src/hud/routes'
+import { registerHudRoutes, isHudMounted, HUD_ROUTE_PREFIX, type WebServerLike } from '../src/hud/routes'
 import { sessions } from '../src/n8n/session'
 import type { Config } from '../src/config'
 
@@ -91,6 +91,14 @@ describe('registerHudRoutes', () => {
     const { getRoute } = captureRoute()
     expect(getRoute().kind).toBe('prefix')
     expect(getRoute().path).toBe(HUD_ROUTE_PREFIX)
+  })
+
+  it('isHudMounted 随注册置真、随 disposer 归假', () => {
+    const webServer: WebServerLike = { register: () => () => {} }
+    const dispose = registerHudRoutes(webServer, { manager: makeManager() })
+    expect(isHudMounted()).toBe(true)
+    dispose()
+    expect(isHudMounted()).toBe(false)
   })
 
   it('未配置连接信息时 /workflows 返回 configured:false（不报 500）', async () => {

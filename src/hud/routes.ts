@@ -31,6 +31,13 @@ export interface WebServerLike {
 
 export const HUD_ROUTE_PREFIX = '/api/dsh-n8n-lg'
 
+/** HUD 路由是否已挂载（决定工具提示是「已打开浮窗」还是「宿主未挂载浮窗」）。 */
+let hudMounted = false
+
+export function isHudMounted(): boolean {
+  return hudMounted
+}
+
 /** 请求体上限：HUD 只会发小 JSON，超出的直接拒绝。 */
 const MAX_BODY_BYTES = 256 * 1024
 
@@ -128,7 +135,7 @@ export function registerHudRoutes(webServer: WebServerLike, deps: HudDeps): () =
     blockReason: (workflowId) => sessions.pausedReason(workflowId)
   })
 
-  return webServer.register({
+  const dispose = webServer.register({
     kind: 'prefix',
     path: HUD_ROUTE_PREFIX,
     handler: async (req, res) => {
@@ -498,4 +505,9 @@ export function registerHudRoutes(webServer: WebServerLike, deps: HudDeps): () =
       }
     }
   })
+  hudMounted = true
+  return () => {
+    hudMounted = false
+    dispose()
+  }
 }

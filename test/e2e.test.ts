@@ -472,10 +472,15 @@ describe('E2E：可视化搭建（n8n_add_nodes / open_editor / validate / 回�
       ok: boolean
       editorUrl: string
       rev: number
+      hudMounted: boolean
+      hint: string
     }
     expect(out.ok).toBe(true)
     expect(out.editorUrl).toBe(`${baseUrl}/workflow/w1`)
     expect(out.rev).toBeGreaterThan(0)
+    // e2e 里没有注册 webServer 路由 → 诚实告知浮窗未挂载
+    expect(out.hudMounted).toBe(false)
+    expect(out.hint).toContain('未挂载')
   })
 
   it('n8n_update_workflow 自动补全 n8n 要求的必填字段', async () => {
