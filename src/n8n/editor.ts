@@ -283,7 +283,7 @@ export interface WorkflowEditorOptions {
 export class WorkflowEditor {
   /** 每个工作流一条串行队列，避免并发写互相覆盖。 */
   private readonly queues = new Map<string, Promise<unknown>>()
-  /** 已应用的步骤（幂等保护）。 */
+  /** 已应用的步骤（幂等保护，仅当前进程/编辑器实例内存；重启后靠节点 id/name 去重兜底）。 */
   private readonly appliedSteps = new Map<string, Set<string>>()
 
   constructor(

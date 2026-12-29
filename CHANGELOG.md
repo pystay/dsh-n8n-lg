@@ -3,6 +3,38 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 安全
+
+- 浮窗不再把 API Key 写入浏览器 `localStorage`（只保存 `baseUrl`；读到旧版本遗留的 `apiKey` 会自动清理）。
+- Webhook 路径守卫改为循环解码至稳定（上限 5 层），挡住三层及以上编码的点段绕过白名单。
+- `config` / 环境变量的 `baseUrl` 统一校验 `http(s)` 协议并去掉结尾斜杠。
+- 状态落盘文件（快照/会话）在 POSIX 上权限收紧为 `0600`。
+
+### 修复
+
+- 暂停搭建会话时，`n8n_activate_workflow` / `n8n_deactivate_workflow` / `n8n_delete_workflow`
+  与 `n8n_restore_workflow` 同样被拦下，不再出现「暂停了还能写」。
+- `n8n_update_workflow` 显式传入非数组 `nodes` 时拒绝更新，不再静默清空工作流。
+- 沙箱 `stop` / `logs` / `remove` 先校验容器归属标签，拒绝操作同名非托管容器。
+- 状态文件为合法 JSON 但形状异常（`null` / 数组 / 标量等）时退化为空，不再让插件加载崩溃。
+- 连接解析改为按来源成对：config 地址只配 config 密钥，环境变量地址只配环境变量密钥，不跨来源拼接。
+- 读回验证失败不再记录 `stepId`；`verified=false` 的步骤不再被时间线标成 `done`；
+  `n8n_add_nodes` 抛错时时间线步骤记为 `failed`，不会卡在 `running`。
+- 搭建会话状态机：`completed` / `failed` / `cancelled` 为终态不可重新打开；
+  新会话取代旧会话时把旧会话未完成步骤标为 `skipped`。
+- 快照按实例过滤时不再匹配无 `baseUrl` 的旧快照，避免跨实例恢复。
+- `n8n_open_editor` 按 HUD 是否真正挂载返回 `hudMounted` 与对应提示。
+
+### 变更 / 优化
+
+- HUD 销毁与菜单关闭时解绑 `document` 监听；工作流/执行列表数据未变化时不重建 DOM。
+- `/health` 增加 `timeoutMs`，浮窗触发请求超时与服务端对齐（服务端超时 + 5s，且不低于 35s）。
+- 文档同步：工具数、测试数与覆盖率、沙箱工具列表等。
+
+测试 303 → 341，行覆盖 94.38%。
+
 ## [0.6.2] - 2026-12-29
 
 ### 适配 DSH 桌面端 0.4.0-rc.1

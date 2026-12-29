@@ -2,7 +2,7 @@
 
 > 生成时间：2026-10-14
 > 依据：DSH 源码（`@deepseek-ai/dsh-sandbox` 契约）+ n8n 2.44.0 + 本机环境勘察
-> 状态：设计 + 第一版实现（已实现 `src/sandbox/docker.ts` 与 4 个沙箱工具，42 个测试通过）
+> 状态：设计 + 实现（`src/sandbox/docker.ts` 与 5 个沙箱工具，含 `n8n_sandbox_remove`；测试以 `npm test` 为准）
 
 ---
 
@@ -86,6 +86,10 @@ docker run -d --name dsh-n8n-lg \
 | `n8n_sandbox_stop` | `docker stop`（保留容器与数据卷） |
 | `n8n_sandbox_status` | `docker inspect` 取状态 + `/healthz` 探测 |
 | `n8n_sandbox_logs` | `docker logs --tail N` |
+| `n8n_sandbox_remove` | `docker rm -f`（保留数据卷，不丢数据） |
+
+> 归属保护：`start`、`stop`、`logs`、`remove` 都会先确认容器带 `dsh-n8n-lg.managed=true` 标签；
+> 同名但非本插件创建的容器会被拒绝操作。
 
 状态判定：`docker inspect -f {{.State.Status}}`，退出码非 0 视为"容器不存在"。
 
@@ -132,6 +136,6 @@ docker run -d --name dsh-n8n-lg \
 
 ## 九、现状与下一步
 
-- ✅ 已实现：`DockerSandbox`（构造/生命周期/日志/健康）+ 4 个沙箱工具 + 13 个单测；全套 **42 个测试通过**，`tsc` 构建通过。
+- ✅ 已实现：`DockerSandbox`（构造/生命周期/日志/就绪探测）+ 5 个沙箱工具；最新的测试数与覆盖率见 README「开发」一节。
 - ⏭️ 待做：启动 Docker 守护进程后做一次**真实容器端到端**（`n8n_sandbox_start` → UI 建 Key → 触发一个 Webhook 工作流）。
 - ⏭️ 可选：把沙箱提升为 `ctx.n8nSandbox` 服务（第八节第 1 条）。
