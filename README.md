@@ -63,9 +63,11 @@ dsh plugin --profile desktop add dsh-n8n-lg
 
 ### 宿主版本兼容性
 
-已在 **DSH 桌面端 `0.2.1-rc.2` / `0.2.1-rc.3` / `0.2.2-rc.1`** 上验证（三版的宿主 API 没有变化）。
-`0.2.2-rc.1` 另用隔离 profile 做了启动实测：插件正常加载、`/health` 的 `aiBridge` 为 `true`、
-「右键节点让 AI 改」的投递链路（含无会话时的降级）正常。
+已在 **DSH 桌面端 `0.2.1-rc.2` / `0.2.1-rc.3` / `0.2.2-rc.1` / `0.4.0-rc.1`** 上验证。
+`0.4.0-rc.1` 起 `sessionController.prompt` 的签名从 `prompt(request, source)` 变成
+`prompt(request, signal: AbortSignal)`，插件会**自动探测**宿主版本并传对应的参数（见下），
+无需手动切换。`0.4.0-rc.1` 与 `0.2.2-rc.1` 都用隔离 profile 做了启动实测：插件正常加载、
+`/health` 的 `aiBridge` 为 `true`、投递链路（含无会话时的降级）正常。
 
 用到的宿主接口：
 
@@ -73,7 +75,7 @@ dsh plugin --profile desktop add dsh-n8n-lg
 |---|---|
 | `defineTool` / `ctx.tools.register` | 注册 21 个 n8n 工具 |
 | `webServer.register({ kind, path, handler })` | 浮窗的 `/api/dsh-n8n-lg/*` 代理路由 |
-| `sessionController.prompt({ sessionId, requestId, content })` | 画布上「右键节点让 AI 改」的投递通道 |
+| `sessionController.prompt(request, signal)` | 画布上「右键节点让 AI 改」的投递通道（0.2.x 第二参是 `source`，自动兼容） |
 
 这些都在启动时**探测**而非假设：拿不到 `webServer` 就跳过路由并告警，拿不到
 `sessionController` 就把 `/health` 的 `aiBridge` 置为 `false`，浮窗据此提示不可用 ——
@@ -340,7 +342,7 @@ Webhook 收到 POST → Code 节点回显 → 返回 JSON。零凭据依赖，�
 17. **看执行细节要显式开 `includeData`**：`n8n_get_execution_status` / `n8n_list_executions`
     默认只返回概要。想看每个节点输出了什么，传 `includeData: true`
     （数据太大时再配 `ignoreDataSizeLimit`；含敏感数据时用 `redactExecutionData`）。
-18. **实测环境**：Windows + DSH 桌面端 **0.2.2-rc.1**（此前在 0.2.1-rc.2 / rc.3 上也验证过）+ n8n 2.43.5。
+18. **实测环境**：Windows + DSH 桌面端 **0.4.0-rc.1**（此前在 0.2.2-rc.1 / 0.2.1-rc.2 / rc.3 上也验证过）+ n8n 2.43.5。
     其他平台/版本我还没条件验证，欢迎反馈。
 
 ---

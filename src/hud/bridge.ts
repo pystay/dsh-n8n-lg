@@ -2,8 +2,13 @@
  * 浮窗 → Agent 的桥。
  *
  * 背景：浮窗跑在渲染进程里，自己没法调 LLM。但宿主的 `sessionController` 服务
- * 有 `prompt({ sessionId, requestId, content })`，能把一条用户消息投给 Agent ——
+ * 有 `prompt(request, signal)`，能把一条用户消息投给 Agent ——
  * 这正是「在画布上右键节点、输入需求、让 AI 去改」这条链路的前提。
+ *
+ * 注意两代宿主的签名差异（自动探测，见 {@link promptNeedsSignal}）：
+ *  - 0.2.x：`prompt(request, source)`，第二参是消息来源；
+ *  - 0.4.0+：`prompt(request, signal: AbortSignal)`，实现第一行就调 `signal.throwIfAborted()`，
+ *    且 request 多了必填的 `mode: 'queue' | 'steer'`。
  *
  * 服务名是 `sessionController`，不是 `sessions`（后者是另一个东西，
  * 参考 `dsh-schedule` 的 `static inject = ['agents','sessions','storageDomain','sessionController','sessionPersistence']`）。
@@ -62,9 +67,41 @@ export function sessionShape(): SessionShape | undefined {
 /** 会话列表里的单条（只声明我们用到的字段）。 */
 interface SessionItem {
   sessionId?: string
-  updatedAt?: string
+  /** 0.2.x 是 ISO 字符串；0.4.0 起是毫秒时间戳（number）。 */
+  updatedAt?: string | number
   agentAvailable?: boolean
   blank?: boolean
+}
+
+/** 把 updatedAt 统一成毫秒时间戳（兼容 ISO 字符串与数字）。 */
+function updatedAtMs(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const t = Date.parse(value)
+    if (Number.isFinite(t)) return t
+  }
+  return 0
+}
+
+/**
+ * 判断宿主的 `sessionController.prompt` 是否需要第二个参数 `signal`。
+ *
+ * 0.4.0 起签名从 `prompt(request, source)` 变成 `prompt(request, signal)`，
+ * 且实现第一行就是 `signal.throwIfAborted()` —— 不传直接 TypeError。
+ * 0.2.x 的第二个参数是 `source`（消息来源），不能把 signal 塞过去。
+ *
+ * 区分方式：0.4.0 新增了 `resumeQueue` / `forkSession` 等方法；
+ * 再兜底看 prompt 源码里有没有 `throwIfAborted`（内置方法名不会被压缩改掉）。
+ */
+function promptNeedsSignal(svc: Record<string, unknown>): boolean {
+  if (typeof svc.resumeQueue === 'function' || typeof svc.forkSession === 'function') return true
+  const prompt = svc.prompt
+  if (typeof prompt !== 'function') return false
+  try {
+    return /throwIfAborted/.test(String(prompt))
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -83,7 +120,7 @@ async function pickSession(): Promise<string | undefined> {
     // 非空会话优先，其次按更新时间倒序
     const blankDiff = Number(a.blank === true) - Number(b.blank === true)
     if (blankDiff !== 0) return blankDiff
-    return String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))
+    return updatedAtMs(b.updatedAt) - updatedAtMs(a.updatedAt)
   })
   return usable[0]?.sessionId
 }
@@ -123,11 +160,21 @@ export async function promptAgent(text: string): Promise<PromptResult> {
   }
 
   try {
-    await prompt.call(controller, {
+    const request = {
       sessionId,
       requestId: randomUUID(),
+      // 0.4.0 起必填：'queue' 排到当前回合后，'steer' 立即插入当前回合。
+      // 我们投递的是独立需求，排队即可；旧版会忽略多余字段。
+      mode: 'queue' as const,
       content: [{ type: 'text', text }]
-    })
+    }
+    if (promptNeedsSignal(controller)) {
+      // 0.4.0+：第二个参数必须是 AbortSignal（实现第一行就调 throwIfAborted）
+      await prompt.call(controller, request, new AbortController().signal)
+    } else {
+      // 0.2.x：第二个参数是 source，不传即可
+      await prompt.call(controller, request)
+    }
     return { ok: true, sessionId }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }

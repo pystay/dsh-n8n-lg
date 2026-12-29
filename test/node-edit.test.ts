@@ -165,6 +165,87 @@ describe('promptAgent', () => {
     const r = await promptAgent('x')
     expect(r.ok).toBe(false)
   })
+
+  it('0.4.0 宿主：prompt 需要 AbortSignal，且 request 带 mode', async () => {
+    const calls: Array<{ request: Record<string, unknown>; signal: unknown }> = []
+    markAiBridge({
+      // 0.4.0 的 SessionController 新增了 resumeQueue / forkSession
+      async resumeQueue() {},
+      async list() {
+        return { items: [{ sessionId: 's', updatedAt: 1700000000000, agentAvailable: true }] }
+      },
+      async prompt(request: Record<string, unknown>, signal: AbortSignal) {
+        // 真实实现第一行就是 signal.throwIfAborted()，不传直接 TypeError
+        signal.throwIfAborted()
+        calls.push({ request, signal })
+        return { accepted: true }
+      }
+    })
+
+    const r = await promptAgent('改一下')
+    expect(r.ok).toBe(true)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].signal).toBeInstanceOf(AbortSignal)
+    expect(calls[0].request.mode).toBe('queue')
+    expect(calls[0].request.sessionId).toBe('s')
+  })
+
+  it('0.2.x 宿主：第二个参数是 source，不能把 signal 传过去', async () => {
+    const args: unknown[][] = []
+    markAiBridge({
+      async list() {
+        return { items: [{ sessionId: 's', updatedAt: '2026-10-19T00:00:00Z', agentAvailable: true }] }
+      },
+      async prompt(...a: unknown[]) {
+        args.push(a)
+        return { accepted: true }
+      }
+    })
+    const r = await promptAgent('x')
+    expect(r.ok).toBe(true)
+    expect(args[0]).toHaveLength(1)
+    expect(args[0][1]).toBeUndefined()
+  })
+
+  it('没有 resumeQueue 时按 prompt 源码兜底识别 0.4.0', async () => {
+    const signals: unknown[] = []
+    const controller = {
+      async list() {
+        return { items: [{ sessionId: 's', agentAvailable: true }] }
+      },
+      async prompt(_request: unknown, signal: AbortSignal) {
+        signal.throwIfAborted()
+        signals.push(signal)
+        return { accepted: true }
+      }
+    }
+    // 模拟 0.4.0 真实源码里的 throwIfAborted（即使缺少 resumeQueue 标志）
+    ;(controller.prompt as unknown as { toString(): string }).toString = () =>
+      'async prompt(request, signal) { signal.throwIfAborted(); }'
+    markAiBridge(controller)
+    const r = await promptAgent('x')
+    expect(r.ok).toBe(true)
+    expect(signals[0]).toBeInstanceOf(AbortSignal)
+  })
+
+  it('updatedAt 是数字（0.4.0）时按数值比较，而不是字典序', async () => {
+    const { controller } = fakeController([
+      { sessionId: 'older', updatedAt: 999, agentAvailable: true },
+      { sessionId: 'newer', updatedAt: 1000, agentAvailable: true }
+    ])
+    markAiBridge(controller)
+    // 字符串比较会误判 "999" > "1000"
+    expect((await promptAgent('x')).sessionId).toBe('newer')
+  })
+
+  it('updatedAt 混用 ISO 字符串与数字时间戳也能正确比较', async () => {
+    const { controller } = fakeController([
+      { sessionId: 'iso', updatedAt: '2026-10-19T00:00:00Z', agentAvailable: true },
+      { sessionId: 'ms', updatedAt: Date.parse('2026-10-20T00:00:00Z'), agentAvailable: true }
+    ])
+    markAiBridge(controller)
+    expect((await promptAgent('x')).sessionId).toBe('ms')
+  })
 })
 
 describe('sessionShape（排障用，不含内容）', () => {

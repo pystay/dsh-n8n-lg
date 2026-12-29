@@ -3,6 +3,54 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.2] - 2026-12-29
+
+### 适配 DSH 桌面端 0.4.0-rc.1
+
+**这次不是零改动**：0.4.0 改了 `sessionController.prompt` 的签名，不修的话
+「右键节点让 AI 改」会直接抛 `TypeError`（`signal.throwIfAborted()` 遇到 `undefined`）。
+
+| 项 | 0.2.2-rc.1 | 0.4.0-rc.1 | 插件处理 |
+|---|---|---|---|
+| `sessionController.prompt(request, ?)` | 第二参是 `source` | 第二参变成 **`signal: AbortSignal`**，实现第一行就是 `signal.throwIfAborted()` | 0.4.0 传 `AbortSignal`，旧版不传 |
+| `SessionPromptRequest.mode` | 无此字段 | 必填 `'queue' \| 'steer'` | 传 `mode: 'queue'` |
+| `SessionSummary.updatedAt` | ISO 字符串 | 毫秒时间戳 `number` | 排序兼容两种（数值比较） |
+| `webServer` 路由 `auth` | 默认不拦 | **默认 required**（无 cookie → 401） | 不影响：桌面端 UI 经 `dsh-app://app` 转发时自带 cookie |
+| `dsh.client` 客户端加载 | `dsh.client.platform: "web"` | 同（由 `dsh-client-modules` 解析） | 不变 |
+| `defineTool` / `ctx.tools.register` / `webServer.register` | ✓ | ✓ | 不变 |
+| `dsh.bundle.patch` 机制 | ✓ | ✓ | 不变 |
+| cordis / schemastery | 4.1.0 / 3.19.0 | 4.3.0 / 3.21.0 | Context / Schema API 不变 |
+
+修复（`src/hud/bridge.ts`）：
+
+- **版本探测**：0.4.0 的 `SessionController` 新增了 `resumeQueue` / `forkSession` 方法；
+  再兜底看 `prompt` 源码里有没有 `throwIfAborted`（内置方法名不会被压缩改掉）。
+- 0.4.0：`prompt.call(controller, request, new AbortController().signal)`，request 带 `mode: 'queue'`；
+- 0.2.x：保持只传 request —— 旧版第二参是 `source`，把 signal 塞过去会污染消息来源；
+- `updatedAt` 排序改用 `updatedAtMs()`：数字直接用，字符串走 `Date.parse`（此前是
+  `String(...).localeCompare(...)`，对数字会按字典序排错，如 `"999" > "1000"`）。
+
+#### 独立 profile 启动实测
+
+用 0.4.0-rc.1 安装包（sha512 校验通过）解出的运行时 + 隔离 `DSH_HOME` 起独立 web profile，
+装 `npm pack` 打出的 0.6.2 tgz：
+
+| 检查 | 结果 |
+|---|---|
+| `dsh --version` | `0.4.0-rc.1` |
+| `--dump-config` | bundle 层正确登记 `# == dsh-n8n-lg` / `id: n8n-lg` |
+| 启动 | 无错误 |
+| `GET /api/dsh-n8n-lg/health`（带 cookie） | 200，`aiBridge: true`，`sessionShape: { kind: "object", keys: ["items"], … }` |
+| `GET /api/dsh-n8n-lg/health`（不带 cookie） | 401（0.4.0 的 auth 默认收紧，属宿主行为） |
+| `POST /node-edit`、`/node-add` | 无会话时均 409 + 中文降级（`list()` 真实调通） |
+| `index.html` 注入 | 包含 `dsh-n8n-lg/client.js`，combo URL 可取（200，v0.6.2） |
+
+303 个测试全过（+5：0.4.0 的 signal/mode、旧版不传 signal、源码兜底识别、updatedAt 数字/混合排序），
+`tsc --noEmit` 通过。
+
+> devDependencies 仍保持 `^0.2.1-rc.2`：`dsh-tools@0.4.0-rc.1` 的 peer 要求
+> `cordis ~4.3.0`，硬升同样会 ERESOLVE；`defineTool` 签名两版一致，编译期不受影响。
+
 ## [0.6.1] - 2026-11-05
 
 ### 适配 DSH 桌面端 0.2.2-rc.1
